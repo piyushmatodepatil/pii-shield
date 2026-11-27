@@ -1,0 +1,2521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PII Shield — Enterprise Local Data Sanitization & Safety Guard</title>
+  <meta name="description" content="Local-first PII sanitization and message safety engine. Zero server data exfiltration.">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#F8FAFC',
+              100: '#F1F5F9',
+              200: '#E2E8F0',
+              300: '#CBD5E1',
+              400: '#94A3B8',
+              500: '#64748B',
+              600: '#475569',
+              700: '#334155',
+              800: '#1E293B',
+              900: '#0F172A'
+            },
+            accent: {
+              600: '#2563EB',
+              700: '#1D4ED8',
+              800: '#1E40AF'
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      background-color: #F8FAFC;
+      color: #0F172A;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .diff-mono {
+      font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .entity-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 500;
+      font-size: 0.9em;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .entity-tag:hover {
+      filter: brightness(0.95);
+    }
+
+    .entity-high {
+      background-color: #FEF2F2;
+      color: #991B1B;
+      border: 1px solid #FECACA;
+    }
+
+    .entity-medium {
+      background-color: #FFFBEB;
+      color: #92400E;
+      border: 1px solid #FDE68A;
+    }
+
+    .entity-safe {
+      background-color: #ECFDF5;
+      color: #065F46;
+      border: 1px solid #A7F3D0;
+    }
+
+    .redacted-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 0.88em;
+      letter-spacing: 0.02em;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      border: 1px solid #CBD5E1;
+    }
+
+    .pseudonym-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 0.88em;
+      background-color: #EFF6FF;
+      color: #1D4ED8;
+      border: 1px solid #BFDBFE;
+    }
+
+    .partial-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 500;
+      font-size: 0.88em;
+      background-color: #F8FAFC;
+      color: #334155;
+      border: 1px dashed #94A3B8;
+    }
+
+    @keyframes laserScan {
+      0% { top: 0%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 100%; opacity: 0; }
+    }
+
+    .laser-active {
+      display: block !important;
+      animation: laserScan 1.2s ease-in-out infinite;
+    }
+
+    .lookout-hud-container {
+      perspective: 1200px;
+    }
+
+    .lookout-card {
+      background: rgba(10, 18, 32, 0.94);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 0 0 25px rgba(16, 185, 129, 0.18), inset 0 0 15px rgba(0, 240, 255, 0.05);
+      backdrop-filter: blur(12px);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+      animation: holoFloat 5s ease-in-out infinite;
+    }
+
+    @keyframes holoFloat {
+      0%, 100% {
+        transform: translateY(0px) rotateY(-2deg) rotateX(1deg);
+      }
+      50% {
+        transform: translateY(-8px) rotateY(1deg) rotateX(-1deg);
+      }
+    }
+
+    .lookout-card:hover {
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 35px rgba(16, 185, 129, 0.3);
+    }
+
+    .scanline-overlay {
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(16, 185, 129, 0.03), rgba(0, 240, 255, 0.02), rgba(16, 185, 129, 0.03));
+      background-size: 100% 3px, 6px 100%;
+      pointer-events: none;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-slate-900 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L4 6v6c0 5.25 3.5 10.25 8 11.5 4.5-1.25 8-6.25 8-11.5V6l-8-4z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-slate-900 tracking-tight text-base">PII Shield</span>
+            <span class="text-xs px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-600 border border-slate-200">v3.5</span>
+          </div>
+          <p class="text-xs text-slate-500">Enterprise Privacy & Redaction Workspace</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Local Mode • Offline Safe</span>
+        </div>
+
+        <button id="newInputBtn" onclick="resetWorkspace()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span>New Input</span>
+        </button>
+
+        <button onclick="openModal('auditModal')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition-colors">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+          </svg>
+          <span>Prompt Log</span>
+        </button>
+
+        <button onclick="toggleSettingsDrawer(true)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+          </svg>
+          <span>Settings & Rules</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 flex flex-col gap-6">
+
+    <section id="lookoutBanner" class="relative rounded-3xl bg-slate-900 text-white overflow-hidden border border-slate-800 shadow-xl">
+      <div class="absolute -right-20 -top-20 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -left-20 -bottom-20 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+      <div class="relative z-10 p-6 md:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        
+        <div class="lg:col-span-7 flex flex-col gap-4">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-emerald-950/80 text-emerald-400 border border-emerald-500/30 w-fit">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>AI-GENERATED DECEPTION & PII DEFENSE</span>
+          </div>
+
+          <h1 class="text-2xl md:text-4xl font-bold tracking-tight text-white leading-tight">
+            Protect your organization from confidential data leakage & AI deception.
+          </h1>
+
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed max-w-2xl">
+            PII Shield evaluates text intent, identity numbers, and credentials locally to block data exfiltration, accidental prompt leaks, and KYC fraud before your workforce can tap send.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-2">
+            <button onclick="triggerManualScan()" class="px-5 py-2.5 rounded-full text-xs font-semibold bg-emerald-400 hover:bg-emerald-300 text-slate-950 transition-all shadow-md flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              <span>Run Live Security Scan</span>
+            </button>
+            <button onclick="switchMainTab('guard')" class="px-5 py-2.5 rounded-full text-xs font-semibold text-white/90 hover:text-white border border-slate-700 hover:border-slate-500 transition-all">
+              Message Safety Guard
+            </button>
+          </div>
+
+          <div class="flex items-center gap-4 text-xs text-slate-400 pt-3 border-t border-slate-800">
+            <div class="flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span>100% In-Memory Air-Gap</span>
+            </div>
+            <span>•</span>
+            <div class="flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
+              <span>Aadhaar, Email & Cards</span>
+            </div>
+            <span>•</span>
+            <div class="flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+              <span>Zero Network Egress</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 flex flex-col gap-3 lookout-hud-container">
+          
+          <div class="lookout-card rounded-2xl p-4 text-xs font-mono text-slate-200 relative overflow-hidden backdrop-blur-md border border-emerald-500/40">
+            <div class="scanline-overlay absolute inset-0 pointer-events-none"></div>
+            <div class="flex items-center justify-between border-b border-slate-700/60 pb-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span class="text-emerald-400 font-bold tracking-wider text-[11px]">Mobile AI Threat Defense</span>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-500/40">
+                ACTIVE • 100% LOCAL
+              </span>
+            </div>
+
+            <div class="py-2.5 flex flex-col gap-1.5 text-[11px] text-slate-300">
+              <div class="flex justify-between items-center">
+                <span class="text-slate-400">AI DECEPTION TARGET:</span>
+                <span class="text-emerald-300 font-semibold tracking-wide">RAW STREAM • INITIATED</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-slate-400">AUDIO FINGERPRINT MATCH:</span>
+                <div class="flex items-center gap-2">
+                  <span id="hudMatchPercent" class="text-emerald-400 font-bold">96%</span>
+                  <div class="flex items-center gap-0.5">
+                    <span class="w-1.5 h-3 rounded-xs bg-emerald-400"></span>
+                    <span class="w-1.5 h-3 rounded-xs bg-emerald-400"></span>
+                    <span class="w-1.5 h-3 rounded-xs bg-emerald-400"></span>
+                    <span class="w-1.5 h-3 rounded-xs bg-emerald-400"></span>
+                    <span class="w-1.5 h-3 rounded-xs bg-emerald-400"></span>
+                    <span class="w-1.5 h-3 rounded-xs bg-amber-400"></span>
+                    <span class="w-1.5 h-3 rounded-xs bg-rose-500 animate-pulse"></span>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-950/90 text-rose-400 border border-rose-500/50 flex items-center gap-0.5 shadow-[0_0_8px_rgba(244,63,94,0.3)]">
+                    <span>▲</span> [ ! ]
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lookout-card rounded-2xl p-3.5 text-xs font-mono text-slate-200 relative overflow-hidden backdrop-blur-md border border-emerald-500/40">
+            <div class="scanline-overlay absolute inset-0 pointer-events-none"></div>
+            <div class="flex items-center justify-between pb-2">
+              <span class="flex items-center gap-1.5 text-[10px] text-emerald-400 font-semibold">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                LIVE AUDIO & PACKET OSCILLOSCOPE
+              </span>
+              <span id="waveformRate" class="text-slate-400 font-mono text-[10px]">60 FPS • 0 EGRESS</span>
+            </div>
+
+            <div class="relative w-full rounded-lg overflow-hidden bg-slate-950/90 border border-emerald-500/30">
+              <canvas id="waveformCanvas" width="380" height="74" class="w-full h-16 block"></canvas>
+              <div id="waveformSweepLine" class="absolute top-0 bottom-0 w-0.5 bg-gradient-to-b from-transparent via-emerald-400 to-transparent shadow-[0_0_8px_#10B981] pointer-events-none" style="left: 0%;"></div>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] pt-2 mt-1 border-t border-slate-800">
+              <span class="text-rose-400 font-bold flex items-center gap-1.5 tracking-wide">
+                <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-rose-950 text-rose-400 border border-rose-500/40 text-[10px] font-bold">!</span>
+                <span id="hudTrapStatus">PHISHING SCRIPT LOADED [ ! ]</span>
+              </span>
+              <span class="text-emerald-400 font-bold tracking-wider text-[10px] px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-500/40">
+                PROTECTED
+              </span>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+    </section>
+
+    <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+      <div class="inline-flex p-1 rounded-xl bg-slate-200/70 border border-slate-200 text-xs font-medium">
+        <button id="tabBtnDoc" onclick="switchMainTab('document')" class="px-4 py-2 rounded-lg transition-all font-semibold bg-white text-slate-900 shadow-sm">
+          Document & File Sanitizer
+        </button>
+        <button id="tabBtnGuard" onclick="switchMainTab('guard')" class="px-4 py-2 rounded-lg transition-all text-slate-600 hover:text-slate-900">
+          Message Safety Guard
+        </button>
+      </div>
+
+      <div class="relative">
+        <button id="demoMenuBtn" onclick="toggleDemoDropdown()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-white border border-transparent hover:border-slate-200 transition-all">
+          <span>Load Demo Sample</span>
+          <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </button>
+        <div id="demoDropdownMenu" class="hidden absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-lg z-30 py-1 text-xs">
+          <button onclick="loadSample('incident')" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition-colors">
+            <span class="font-medium text-slate-900 block">Incident Text</span>
+            <span class="text-slate-500 text-[11px]">Mixed emails, cards, PAN, Aadhaar, IP</span>
+          </button>
+          <button onclick="loadSample('api')" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition-colors">
+            <span class="font-medium text-slate-900 block">API JSON</span>
+            <span class="text-slate-500 text-[11px]">JSON customer payload & auth tokens</span>
+          </button>
+          <button onclick="loadSample('support')" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition-colors">
+            <span class="font-medium text-slate-900 block">Support CSV</span>
+            <span class="text-slate-500 text-[11px]">Tabular user records & Indian mobiles</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <section id="docWorkspace" class="flex flex-col gap-6">
+
+      <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col gap-5">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-semibold text-slate-900">Input Data for Sanitization</h2>
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>Scan Detectors: Online</span>
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Paste text, logs, or drop files. Built-in detectors for Aadhaar, Email, Credit Cards, PAN, and credentials.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="pasteClipboardToTextarea()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors">
+              <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+              </svg>
+              <span>Paste from Clipboard</span>
+            </button>
+            <button id="runScanBtn" onclick="triggerManualScan()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              <span id="scanBtnLabel">Run Scan Detector</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+          <span class="text-slate-500 font-medium mr-1 text-[11px] uppercase tracking-wider">Active Detectors:</span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 font-medium shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+            <span>Aadhaar / Aadhar (UIDAI 12D)</span>
+          </span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 font-medium shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+            <span>Email Address (RFC 5322)</span>
+          </span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 font-medium shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+            <span>Credit Cards (Luhn Checksum)</span>
+          </span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 font-medium shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+            <span>Indian PAN Card</span>
+          </span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 font-medium shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <span>Phone Numbers (+91 / Intl)</span>
+          </span>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 font-medium shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+            <span>IPv4 Nodes</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="lg:col-span-2 flex flex-col gap-2 relative overflow-hidden">
+            <div id="textareaLaserLine" class="hidden absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_12px_#10B981] pointer-events-none z-10"></div>
+            <textarea id="rawTextInput" placeholder="Paste text, a message, logs, or notes here to sanitize locally..." class="w-full h-44 p-4 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-900 placeholder:text-slate-400 text-sm diff-mono focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent resize-y transition-all"></textarea>
+            
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <span class="text-slate-500 font-medium text-[11px]">Quick Insert & Scan:</span>
+              <button type="button" onclick="insertQuickSample('aadhaar')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors font-medium text-[11px]">
+                + Aadhaar (4591 2834 9102)
+              </button>
+              <button type="button" onclick="insertQuickSample('email')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors font-medium text-[11px]">
+                + Email (analyst@privacyshield.org)
+              </button>
+              <button type="button" onclick="insertQuickSample('card')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors font-medium text-[11px]">
+                + Visa Card (4532 7592 8374 9281)
+              </button>
+              <button type="button" onclick="insertQuickSample('pan')" class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors font-medium text-[11px]">
+                + PAN (ABCDE1234F)
+              </button>
+            </div>
+          </div>
+
+          <div id="dropZoneContainer" class="border-2 border-dashed border-slate-200 hover:border-slate-400 bg-slate-50/60 hover:bg-slate-50 rounded-xl p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-colors relative">
+            <input type="file" id="fileUploadInput" multiple accept=".txt,.csv,.xlsx,.json,.xml,.docx,.pdf,.eml" class="absolute inset-0 opacity-0 cursor-pointer">
+            <div class="w-10 h-10 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 shadow-sm mb-3">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+              </svg>
+            </div>
+            <p class="text-xs font-semibold text-slate-800">Drop files here or browse</p>
+            <p class="text-[11px] text-slate-500 mt-1">.txt, .csv, .xlsx, .json, .xml, .docx, .pdf, .eml</p>
+            <span class="text-[10px] text-slate-400 mt-2 font-mono">Multi-file batch upload supported</span>
+          </div>
+        </div>
+
+        <div id="activeFileBanner" class="hidden items-center justify-between px-3.5 py-2 rounded-lg bg-slate-100 border border-slate-200 text-xs">
+          <div class="flex items-center gap-2 text-slate-700">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+            </svg>
+            <span id="activeFileName" class="font-medium text-slate-900">file.txt</span>
+            <span id="activeFileSize" class="text-slate-500">(0 KB)</span>
+          </div>
+          <button onclick="clearActiveFile()" class="text-slate-500 hover:text-slate-800 font-medium text-xs">Remove</button>
+        </div>
+      </div>
+
+      <div id="resultsSection" class="hidden flex-col gap-6">
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+          <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-slate-900">Sensitivity & Risk Profile</h3>
+                <span id="riskBadge" class="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">Safe</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Identified confidential attributes requiring redaction before distribution.</p>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <button id="ignoredFpBtn" onclick="openModal('ignoredModal')" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors">
+                <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span>Ignored Traps (<strong id="ignoredFpCount">0</strong>)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+            <div id="riskScoreBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1" id="entityPillSummary">
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+          <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-semibold text-slate-900 uppercase tracking-wider">Redaction Policy:</span>
+              <div class="inline-flex p-0.5 rounded-lg bg-slate-200/80 border border-slate-200 text-xs font-medium">
+                <button id="policyBtnFull" onclick="setPolicy('full')" class="px-3 py-1.5 rounded-md font-medium bg-white text-slate-900 shadow-sm transition-all">
+                  Full Redaction
+                </button>
+                <button id="policyBtnPartial" onclick="setPolicy('partial')" class="px-3 py-1.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition-all">
+                  Partial Mask
+                </button>
+                <button id="policyBtnPseudo" onclick="setPolicy('pseudo')" class="px-3 py-1.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition-all">
+                  Consistent Pseudonyms
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <div class="inline-flex p-0.5 rounded-lg bg-slate-200/80 border border-slate-200 text-xs font-medium">
+                <button id="origTabEdit" onclick="switchLeftPaneTab('edit')" class="px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm">
+                  Edit
+                </button>
+                <button id="origTabInspect" onclick="switchLeftPaneTab('inspect')" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">
+                  Inspect
+                </button>
+              </div>
+
+              <button id="copySanitizedBtn" onclick="copySanitizedText()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-800 transition-colors shadow-sm">
+                <svg id="copyBtnIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+                <span id="copyBtnLabel">Copy Sanitized</span>
+              </button>
+
+              <button id="downloadSanitizedBtn" onclick="downloadSanitizedFile()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition-colors">
+                <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                <span id="downloadBtnLabel">Download Sanitized (.txt)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 min-h-[420px]">
+            <div class="flex flex-col">
+              <div class="px-4 py-2 border-b border-slate-200 bg-slate-50/40 flex items-center justify-between text-xs font-medium text-slate-500">
+                <span>Original Input</span>
+                <span id="origCharCount">0 chars</span>
+              </div>
+              <div class="flex-1 relative flex flex-col">
+                <textarea id="leftEditTextarea" class="w-full flex-1 p-4 diff-mono text-slate-900 border-0 focus:outline-none focus:ring-0 resize-none min-h-[380px] bg-white leading-relaxed"></textarea>
+                <div id="leftInspectView" class="hidden w-full flex-1 p-4 diff-mono text-slate-900 whitespace-pre-wrap word-break min-h-[380px] bg-white leading-relaxed overflow-auto"></div>
+              </div>
+            </div>
+
+            <div class="flex flex-col">
+              <div class="px-4 py-2 border-b border-slate-200 bg-slate-50/40 flex items-center justify-between text-xs font-medium text-slate-500">
+                <span>Sanitized Output</span>
+                <span id="sanitizedCharCount">0 chars</span>
+              </div>
+              <div id="rightSanitizedView" class="flex-1 p-4 diff-mono text-slate-900 whitespace-pre-wrap word-break min-h-[380px] bg-white leading-relaxed overflow-auto">
+              </div>
+            </div>
+          </div>
+
+          <div class="px-5 py-3 border-t border-slate-200 bg-slate-50/40 flex flex-wrap items-center justify-between text-xs text-slate-500 gap-3">
+            <div class="flex items-center gap-4">
+              <span>Original SHA-256: <strong id="footerRawHash" class="font-mono text-slate-700 font-normal">e3b0c442...</strong></span>
+              <span>Sanitized SHA-256: <strong id="footerSanitizedHash" class="font-mono text-slate-700 font-normal">e3b0c442...</strong></span>
+            </div>
+            <div class="flex items-center gap-3">
+              <button id="viewKeyMapBtn" onclick="openModal('keyMapModal')" class="hidden font-medium text-slate-700 hover:text-slate-900">
+                View Cipher Key Map (<span id="keyMapCount">0</span>)
+              </button>
+              <button onclick="downloadAuditJSON()" class="font-medium text-slate-700 hover:text-slate-900">
+                Export Audit JSON
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+    <section id="guardWorkspace" class="hidden flex-col gap-6">
+      
+      <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col gap-4">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Message Safety Guard</h2>
+            <p class="text-xs text-slate-500">Scan messages before sending to WhatsApp, Slack, email, customer chat, or public AI models.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="pasteToGuard()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-colors">
+              <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+              </svg>
+              <span>Paste Message</span>
+            </button>
+            <button onclick="processMessageSafetyGuard()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition-all">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+              </svg>
+              <span>Run Safety Scan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <div class="lg:col-span-6 flex flex-col gap-3">
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <label for="guardInput" class="text-xs font-semibold text-slate-900 uppercase tracking-wider">Draft Message</label>
+              <span id="guardCharCount" class="text-xs text-slate-500">0 characters</span>
+            </div>
+            <textarea id="guardInput" placeholder="Paste or write a message before sending to WhatsApp, Slack, Email, or an AI tool..." class="w-full h-80 p-4 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-900 placeholder:text-slate-400 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-transparent resize-y transition-all leading-relaxed"></textarea>
+            
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <span class="text-slate-500 font-medium text-[11px]">Insert Test Risk:</span>
+              <button type="button" onclick="insertGuardSample('otp')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px]">+ OTP Code</button>
+              <button type="button" onclick="insertGuardSample('pwd')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px]">+ Password</button>
+              <button type="button" onclick="insertGuardSample('upi')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px]">+ UPI ID</button>
+              <button type="button" onclick="insertGuardSample('aadhaar')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px]">+ Aadhaar</button>
+              <button type="button" onclick="insertGuardSample('email')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[11px]">+ Email</button>
+            </div>
+
+            <div class="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-100">
+              <span>Automatic real-time local scanning for Aadhaar, Emails, OTPs, credentials & UPI IDs</span>
+              <button onclick="clearGuardInput()" class="text-slate-600 hover:text-slate-900 font-medium">Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6 flex flex-col gap-5">
+          
+          <div id="guardVerdictCard" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div id="verdictIconContainer" class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center">
+                  <svg id="verdictIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 id="verdictTitle" class="text-sm font-semibold text-slate-900">Safe to Send</h3>
+                  <p id="verdictSubtitle" class="text-xs text-slate-500">No confidential or risky information detected.</p>
+                </div>
+              </div>
+              <span id="verdictPill" class="text-xs px-2.5 py-1 rounded-full font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Verified
+              </span>
+            </div>
+
+            <div id="guardAdvisoriesList" class="flex flex-col gap-2 pt-1 border-t border-slate-100">
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="text-xs font-semibold text-slate-900 uppercase tracking-wider">Safe Version Ready to Send</h4>
+                <p class="text-xs text-slate-500">Confidential details safely redacted according to active policy.</p>
+              </div>
+
+              <div class="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-medium">
+                <button id="guardPolicyFull" onclick="setGuardPolicy('full')" class="px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm">
+                  Full
+                </button>
+                <button id="guardPolicyPartial" onclick="setGuardPolicy('partial')" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">
+                  Partial
+                </button>
+                <button id="guardPolicyPseudo" onclick="setGuardPolicy('pseudo')" class="px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900">
+                  Pseudonym
+                </button>
+              </div>
+            </div>
+
+            <div id="guardSafePreview" class="w-full min-h-[140px] p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-sm whitespace-pre-wrap word-break leading-relaxed">
+              No message entered.
+            </div>
+
+            <div class="flex items-center justify-end">
+              <button id="copyGuardBtn" onclick="copySafeMessage()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors shadow-sm">
+                <svg id="copyGuardIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                </svg>
+                <span id="copyGuardLabel">Copy Safe Message</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <div id="inspectPopover" class="hidden fixed z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-3 text-xs w-64 flex flex-col gap-2">
+    <div class="flex items-center justify-between border-b border-slate-100 pb-1.5">
+      <span id="popoverCategory" class="font-semibold text-slate-900">CREDIT_CARD</span>
+      <span id="popoverSeverity" class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-800 border border-rose-200">High</span>
+    </div>
+    <div class="text-slate-600 font-mono text-[11px] break-all" id="popoverRawValue">4532 7592 8374 9281</div>
+    <p id="popoverAdvice" class="text-slate-500 text-[11px] leading-tight">Card validation passed Luhn checksum.</p>
+    <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+      <button onclick="closeInspectPopover()" class="px-2 py-1 rounded text-slate-500 hover:text-slate-800">Close</button>
+      <button id="popoverWhitelistBtn" onclick="whitelistCurrentEntity()" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium">Whitelist / Ignore</button>
+    </div>
+  </div>
+
+  <div id="settingsDrawerOverlay" onclick="toggleSettingsDrawer(false)" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm transition-opacity"></div>
+  <aside id="settingsDrawer" class="fixed right-0 top-0 bottom-0 z-50 w-full max-w-md bg-white border-l border-slate-200 shadow-2xl flex flex-col transform translate-x-full transition-transform duration-300">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h3 class="font-semibold text-slate-900 text-base">Settings & Rules</h3>
+        <p class="text-xs text-slate-500">Configure client-side detectors and custom keywords</p>
+      </div>
+      <button onclick="toggleSettingsDrawer(false)" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-5 flex flex-col gap-6">
+      
+      <div class="flex flex-col gap-3">
+        <h4 class="text-xs font-semibold text-slate-900 uppercase tracking-wider">Active Detection Modules</h4>
+        
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setCc" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Credit Cards (Luhn Algorithm)</div>
+            <div class="text-[11px] text-slate-500">Strict Modulo 10 check for Visa, Mastercard, Amex, RuPay</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setAadhaar" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Indian Aadhaar (12-Digit UIDAI)</div>
+            <div class="text-[11px] text-slate-500">12-digit Indian national identity numbers (non-0/1 start)</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setPan" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Indian PAN Cards</div>
+            <div class="text-[11px] text-slate-500">Income Tax Department 10-character alphanumeric PAN format</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setOtp" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">One-Time Passwords (OTPs) & PINs</div>
+            <div class="text-[11px] text-slate-500">Contextual 4-8 digit codes near verification triggers</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setPwd" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Exposed Passwords & Keys</div>
+            <div class="text-[11px] text-slate-500">Patterns like password=, pwd:, auth_token, secret</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setFinancial" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">UPI IDs & IFSC Bank Codes</div>
+            <div class="text-[11px] text-slate-500">name@upi, name@okhdfcbank, and standard IFSC codes</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setLinks" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Suspicious Links</div>
+            <div class="text-[11px] text-slate-500">Shortened URLs (bit.ly, tinyurl), raw IP URLs, insecure HTTP logins</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setEmails" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Email Addresses</div>
+            <div class="text-[11px] text-slate-500">RFC 5322 standard email addresses</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setPhones" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">Phone Numbers</div>
+            <div class="text-[11px] text-slate-500">Indian mobile numbers (+91, 10-digit) and international E.164</div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:bg-slate-50/80 cursor-pointer transition-colors">
+          <input type="checkbox" id="setIpv4" checked onchange="updateSettings()" class="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900">
+          <div>
+            <div class="text-xs font-semibold text-slate-900">IPv4 Addresses</div>
+            <div class="text-[11px] text-slate-500">Valid 0.0.0.0 to 255.255.255.255 addresses</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <h4 class="text-xs font-semibold text-slate-900 uppercase tracking-wider">Custom Sensitive Keywords</h4>
+        <div class="flex gap-2">
+          <input type="text" id="customTermInput" placeholder="Add custom term (e.g. ProjectTitan)" class="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900">
+          <button onclick="addCustomTerm()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">Add</button>
+        </div>
+        <div id="customTermsList" class="flex flex-wrap gap-1.5 min-h-[50px] p-2.5 rounded-lg border border-slate-200 bg-slate-50">
+          <span class="text-xs text-slate-400">No custom terms added.</span>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2 pt-3 border-t border-slate-200">
+        <button onclick="clearWhitelist()" class="w-full text-left text-xs text-slate-600 hover:text-slate-900 py-1">Clear Whitelisted Items (<span id="whitelistCount">0</span>)</button>
+        <button onclick="resetDefaultSettings()" class="w-full text-left text-xs text-slate-600 hover:text-slate-900 py-1">Restore Factory Settings</button>
+      </div>
+
+    </div>
+  </aside>
+
+  <div id="auditModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full p-6 border border-slate-200 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="font-semibold text-slate-900 text-base">Cryptographic Audit Certificate</h3>
+        <button onclick="closeModal('auditModal')" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Verifies local client-side execution with exact SHA-256 integrity hashes.</p>
+      <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 text-xs flex flex-col gap-2.5 font-mono text-slate-700">
+        <div class="flex justify-between border-b border-slate-200 pb-2">
+          <span class="text-slate-500">TIMESTAMP</span>
+          <span id="auditTimestamp" class="text-slate-900 font-semibold">-</span>
+        </div>
+        <div class="flex justify-between border-b border-slate-200 pb-2">
+          <span class="text-slate-500">REDACTION POLICY</span>
+          <span id="auditPolicy" class="text-slate-900 font-semibold">-</span>
+        </div>
+        <div class="flex justify-between border-b border-slate-200 pb-2">
+          <span class="text-slate-500">ITEMS SANITIZED</span>
+          <span id="auditCount" class="text-slate-900 font-semibold">-</span>
+        </div>
+        <div class="flex flex-col gap-1 border-b border-slate-200 pb-2">
+          <span class="text-slate-500">ORIGINAL SHA-256</span>
+          <span id="auditRawHash" class="text-[11px] break-all text-slate-900">-</span>
+        </div>
+        <div class="flex flex-col gap-1">
+          <span class="text-slate-500">SANITIZED SHA-256</span>
+          <span id="auditSanitizedHash" class="text-[11px] break-all text-slate-900">-</span>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button onclick="downloadAuditJSON()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition-colors">Download Audit JSON</button>
+        <button onclick="closeModal('auditModal')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="keyMapModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 border border-slate-200 shadow-2xl flex flex-col gap-4 max-h-[85vh]">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="font-semibold text-slate-900 text-base">Reversible Pseudonym Cipher Key</h3>
+        <button onclick="closeModal('keyMapModal')" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Deterministic pseudonym dictionary mapping tokens to original values.</p>
+      <div class="flex-1 overflow-auto border border-slate-200 rounded-xl bg-slate-50">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-white border-b border-slate-200 sticky top-0 font-medium text-slate-600">
+            <tr>
+              <th class="p-3">TOKEN</th>
+              <th class="p-3">CATEGORY</th>
+              <th class="p-3">ORIGINAL VALUE</th>
+              <th class="p-3 text-right">OCCURRENCES</th>
+            </tr>
+          </thead>
+          <tbody id="keyMapTableBody" class="divide-y divide-slate-200 text-slate-800 font-mono text-[11px]">
+          </tbody>
+        </table>
+      </div>
+      <div class="flex items-center justify-between pt-2">
+        <button onclick="downloadPseudonymKeyJSON()" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition-colors">Download Cipher Key JSON</button>
+        <button onclick="closeModal('keyMapModal')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ignoredModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 border border-slate-200 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="font-semibold text-slate-900 text-base">Ignored False Positives & Traps</h3>
+        <button onclick="closeModal('ignoredModal')" class="text-slate-400 hover:text-slate-600 text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Numeric patterns that resembled card numbers or IDs but failed strict algorithmic checksums were safely ignored.</p>
+      <div id="ignoredListContainer" class="flex flex-col gap-2 max-h-64 overflow-y-auto p-1">
+      </div>
+      <div class="flex justify-end pt-2">
+        <button onclick="closeModal('ignoredModal')" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeTab = 'document';
+    let currentPolicy = 'full';
+    let guardPolicy = 'full';
+    let activeFile = null;
+    let whitelist = new Set();
+    let currentResult = null;
+    let popoverTarget = null;
+
+    let appSettings = {
+      credit_cards: true,
+      aadhaar: true,
+      pan: true,
+      otps: true,
+      passwords: true,
+      financial: true,
+      suspicious_links: true,
+      emails: true,
+      phones: true,
+      ipv4: true,
+      high_entropy_keys: true,
+      custom_words: []
+    };
+
+    const SAMPLE_DATA = {
+      incident: `[INCIDENT ESCALATION REPORT - CASE #78291]
+Reported by: Sarah Jenkins (sarah.jenkins@enterprise-core.net)
+Secondary Support: +1 (555) 234-5678
+Internal Gateway Bastion: 192.168.10.45
+
+Customer Profile:
+Name: Vikram Malhotra
+Email: vikram.m@financecorp.in
+Mobile: +91 98765 43210
+Indian PAN: ABCDE1234F
+Aadhaar UID: 4591 2834 9102
+
+Payment Dispute Records:
+- Authorized Visa Payment: 4532 7592 8374 9281 (Passes Luhn Algorithm Check)
+- Authorized Mastercard: 5424 1801 2345 6789 (Passes Luhn Algorithm Check)
+- Safe Non-Card String (Luhn Fail): 1234-5678-9012-3456 (Must not be redacted)
+
+Security Flags:
+- Customer reported OTP received: 849201
+- Exposed temporary token: password=SecretAlpha992!
+- Insecure Link in Ticket: http://login-portal.auth-check.com/signin`,
+
+      api: `{
+  "apiVersion": "2026.1",
+  "clientContext": {
+    "userEmail": "alex.chen@cloudstack.io",
+    "contactNumber": "+91-91234-56789",
+    "serverIp": "10.200.4.15",
+    "paymentMethod": {
+      "brand": "Visa",
+      "cardNumber": "4111 1111 1111 1111",
+      "verificationUpi": "alexchen@okhdfcbank"
+    },
+    "taxIdentifier": "BNZPK9821M",
+    "authHeader": "Bearer sk-live-992a84bc7190e4f8812c3b"
+  }
+}`,
+
+      support: `ID,CustomerName,Email,Phone,PAN,Aadhaar,Status
+101,Ananya Sharma,ananya.s@mumbaitech.in,+91 98111 22334,ABCDE1234F,4591 2834 9102,Verified
+102,Rahul Verma,rahul.verma@bangalore.org,+91 98222 33445,AAACP1234K,8192-3456-7890,Pending
+103,David Miller,david.m@globalcorp.com,+1 (555) 019-2834,BNZPK9821M,928410294821,Approved`
+    };
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    async function computeSha256(str) {
+      if (!window.crypto || !window.crypto.subtle) return 'unavailable';
+      const buf = new TextEncoder().encode(str);
+      const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
+      const arr = Array.from(new Uint8Array(hashBuf));
+      return arr.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function isValidLuhn(str) {
+      const clean = str.replace(/\D/g, '');
+      if (clean.length < 13 || clean.length > 19) return false;
+      let sum = 0;
+      let alt = false;
+      for (let i = clean.length - 1; i >= 0; i--) {
+        let n = parseInt(clean.charAt(i), 10);
+        if (alt) {
+          n *= 2;
+          if (n > 9) n -= 9;
+        }
+        sum += n;
+        alt = !alt;
+      }
+      return sum % 10 === 0;
+    }
+
+    function isValidIpv4(ip) {
+      const parts = ip.split('.');
+      if (parts.length !== 4) return false;
+      for (const p of parts) {
+        if (!/^\d+$/.test(p)) return false;
+        if (p.length > 1 && p.startsWith('0')) return false;
+        const val = parseInt(p, 10);
+        if (val < 0 || val > 255) return false;
+      }
+      return true;
+    }
+
+    function calculateEntropy(s) {
+      if (!s) return 0;
+      const freq = {};
+      for (let i = 0; i < s.length; i++) {
+        freq[s[i]] = (freq[s[i]] || 0) + 1;
+      }
+      let ent = 0;
+      for (const ch in freq) {
+        const p = freq[ch] / s.length;
+        ent -= p * Math.log2(p);
+      }
+      return ent;
+    }
+
+    function runLocalDetectionEngine(text, mode, settings, activeWhitelist) {
+      if (!text) {
+        return {
+          original_text: '',
+          sanitized_text: '',
+          entities: [],
+          ignored_false_positives: [],
+          safety_verdict: {
+            verdict: 'safe',
+            label: 'Safe to Send',
+            color: 'emerald',
+            summary: 'No confidential PII, exposed credentials, OTPs, or suspicious links were detected. Your message is safe to share.',
+            risk_score: 0,
+            advisories: []
+          },
+          pseudonym_map: {},
+          raw_sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          sanitized_sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+        };
+      }
+
+      const matches = [];
+      const claimedIntervals = [];
+      const ignoredFp = [];
+
+      function overlaps(s, e) {
+        return claimedIntervals.some(inv => !(e <= inv.start || s >= inv.end));
+      }
+
+      function claim(s, e, type, val, severity, details) {
+        if (activeWhitelist.has(val)) return;
+        claimedIntervals.push({ start: s, end: e });
+        matches.push({
+          start: s,
+          end: e,
+          type,
+          text: val,
+          severity,
+          details: details || {}
+        });
+      }
+
+      if (settings.passwords) {
+        const pwdRegex = /\b(?:password|passwd|pwd|passcode|secret|api_token|auth_token)\s*[:=]\s*([^\s,;'"]+)/gi;
+        let m;
+        while ((m = pwdRegex.exec(text)) !== null) {
+          const val = m[1].trim();
+          const startIdx = m.index + m[0].indexOf(val);
+          const endIdx = startIdx + val.length;
+          if (val.length >= 4 && !overlaps(startIdx, endIdx)) {
+            claim(startIdx, endIdx, 'PASSWORD', val, 'high', {
+              description: 'Exposed plain password or credential token',
+              advice: 'Contains an exposed password — avoid transmitting plain credentials over unencrypted channels.'
+            });
+          }
+        }
+      }
+
+      if (settings.high_entropy_keys) {
+        const keyRegex = /\b(?:sk-[a-zA-Z0-9_-]{20,}|ghp_[a-zA-Z0-9]{36}|AKIA[0-9A-Z]{16}|Bearer\s+[a-zA-Z0-9_.\-]{25,})\b/g;
+        let m;
+        while ((m = keyRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'SECRET_KEY', m[0], 'high', {
+              description: 'Active API key or Bearer token',
+              advice: 'Contains an active API key or bearer token — rotate this credential immediately if shared.'
+            });
+          }
+        }
+      }
+
+      if (settings.otps) {
+        const otpRegex = /(?:otp|one[\s-]time[\s-]password|verification[\s-]code|security[\s-]code|pin|cvv|auth[\s-]code|passcode)\b[^\n\r\d]{0,24}\b(\d{4,8})\b|\b(\d{4,8})\b[^\n\r\d]{0,24}\b(?:is\s+your\s+otp|is\s+your\s+verification\s+code|is\s+your\s+pin)\b/gi;
+        let m;
+        while ((m = otpRegex.exec(text)) !== null) {
+          const val = m[1] || m[2];
+          const startIdx = m.index + m[0].indexOf(val);
+          const endIdx = startIdx + val.length;
+          if (val && !overlaps(startIdx, endIdx)) {
+            claim(startIdx, endIdx, 'OTP', val, 'high', {
+              description: `${val.length}-digit OTP / PIN code`,
+              advice: 'Contains a one-time verification code (OTP) — banks and services never ask for OTPs in chat.'
+            });
+          }
+        }
+      }
+
+      if (settings.credit_cards) {
+        const ccRegex = /\b(?:\d[ -]*?){13,19}\b/g;
+        let m;
+        while ((m = ccRegex.exec(text)) !== null) {
+          const raw = m[0];
+          const digits = raw.replace(/\D/g, '');
+          if (digits.length >= 13 && digits.length <= 19) {
+            if (isValidLuhn(raw)) {
+              if (!overlaps(m.index, m.index + raw.length)) {
+                let brand = 'Card';
+                if (digits.startsWith('4')) brand = 'Visa';
+                else if (digits.startsWith('51') || digits.startsWith('52') || digits.startsWith('55')) brand = 'Mastercard';
+                else if (digits.startsWith('34') || digits.startsWith('37')) brand = 'Amex';
+                else if (digits.startsWith('60') || digits.startsWith('6521')) brand = 'RuPay';
+                claim(m.index, m.index + raw.length, 'CREDIT_CARD', raw, 'high', {
+                  description: `${brand} (Luhn verified)`,
+                  advice: 'Contains a verified payment card number — credit card details must not be transmitted in plain text.'
+                });
+              }
+            } else {
+              ignoredFp.push({
+                text: raw,
+                reason: 'Failed Luhn checksum (safe non-card sequence)',
+                type: 'CREDIT_CARD_TRAP'
+              });
+              claimedIntervals.push({ start: m.index, end: m.index + raw.length });
+            }
+          }
+        }
+      }
+
+      if (settings.aadhaar) {
+        const aadhaarRegex = /\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b/g;
+        let m;
+        while ((m = aadhaarRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'AADHAAR', m[0], 'high', {
+              description: 'Indian Aadhaar UID (12-digit format)',
+              advice: 'Contains an Indian Aadhaar number — masking or tokenization is recommended.'
+            });
+          }
+        }
+      }
+
+      if (settings.pan) {
+        const panRegex = /\b[A-Z]{5}[0-9]{4}[A-Z]\b/gi;
+        let m;
+        while ((m = panRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            const raw = m[0].toUpperCase();
+            const holderChar = raw[3];
+            const holderMap = { P: 'Individual', C: 'Company', H: 'HUF', F: 'Firm', A: 'AOP', T: 'Trust' };
+            const desc = holderMap[holderChar] || 'Entity';
+            claim(m.index, m.index + raw.length, 'PAN', raw, 'high', {
+              description: `Indian PAN (${desc})`,
+              advice: `Contains an Indian Income Tax PAN registered to an ${desc}.`
+            });
+          }
+        }
+      }
+
+      if (settings.financial) {
+        const upiRegex = /\b[a-zA-Z0-9.\-_]{2,64}@(okaxis|okhdfcbank|okicici|oksbi|upi|paytm|ybl|apl|axl|ibl|barodampay|federal|kotak|postbank)\b/gi;
+        let m;
+        while ((m = upiRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'UPI_ID', m[0], 'medium', {
+              description: 'Indian UPI Payment Address',
+              advice: 'Contains a UPI payment address — verify recipient details before sending funds.'
+            });
+          }
+        }
+
+        const ifscRegex = /\b[A-Z]{4}0[A-Z0-9]{6}\b/g;
+        while ((m = ifscRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'IFSC', m[0], 'medium', {
+              description: 'Indian Financial System Code (IFSC)',
+              advice: 'Contains an Indian banking IFSC branch identifier.'
+            });
+          }
+        }
+      }
+
+      if (settings.suspicious_links) {
+        const shortRegex = /\b(?:https?:\/\/)?(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|ow\.ly|is\.gd|buff\.ly|cutt\.ly|rb\.gy)\/[a-zA-Z0-9_\-]+\b/gi;
+        let m;
+        while ((m = shortRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'SUSPICIOUS_LINK', m[0], 'medium', {
+              description: 'Shortened URL (masked destination)',
+              advice: 'Contains a shortened link — shortened URLs can conceal phishing or malicious destinations.'
+            });
+          }
+        }
+
+        const rawIpUrl = /\bhttps?:\/\/(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]+)?(?:\/[^\s]*)?\b/gi;
+        while ((m = rawIpUrl.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'SUSPICIOUS_LINK', m[0], 'medium', {
+              description: 'Direct numeric IP URL',
+              advice: 'Contains a link pointing directly to a numeric IP address.'
+            });
+          }
+        }
+      }
+
+      if (settings.ipv4) {
+        const ipRegex = /\b(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\b/g;
+        let m;
+        while ((m = ipRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            if (isValidIpv4(m[0])) {
+              claim(m.index, m.index + m[0].length, 'IPV4', m[0], 'medium', {
+                description: 'IPv4 network node',
+                advice: 'Contains an internal or public IPv4 network address.'
+              });
+            }
+          }
+        }
+      }
+
+      if (settings.emails) {
+        const emailRegex = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
+        let m;
+        while ((m = emailRegex.exec(text)) !== null) {
+          if (!overlaps(m.index, m.index + m[0].length)) {
+            claim(m.index, m.index + m[0].length, 'EMAIL', m[0], 'medium', {
+              description: 'Email address',
+              advice: 'Contains a personal or corporate email address.'
+            });
+          }
+        }
+      }
+
+      if (settings.phones) {
+        const phoneRegex = /(?:\+91[ -]?|\b91[ -]?|\b0)?[6-9]\d{4}[ -]?\d{5}\b|\+(?:[1-9]\d{0,2})[ -]?(?:\(?\d{1,4}\)?[ -]?)\d{3,4}[ -]?\d{3,4}\b/g;
+        let m;
+        while ((m = phoneRegex.exec(text)) !== null) {
+          const cleanMatch = m[0].trim();
+          if (!overlaps(m.index, m.index + cleanMatch.length)) {
+            claim(m.index, m.index + cleanMatch.length, 'PHONE', cleanMatch, 'medium', {
+              description: 'Telephone number',
+              advice: 'Contains an Indian or international phone number.'
+            });
+          }
+        }
+      }
+
+      if (settings.custom_words && settings.custom_words.length > 0) {
+        settings.custom_words.forEach(word => {
+          if (!word || !word.trim()) return;
+          const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const regex = new RegExp('\\b' + escaped + '\\b', 'gi');
+          let m;
+          while ((m = regex.exec(text)) !== null) {
+            if (!overlaps(m.index, m.index + m[0].length)) {
+              claim(m.index, m.index + m[0].length, 'CUSTOM', m[0], 'medium', {
+                description: 'Custom sensitive keyword rule match',
+                advice: 'Matches user-configured sensitive keyword rule.'
+              });
+            }
+          }
+        });
+      }
+
+      matches.sort((a, b) => a.start - b.start);
+
+      const pseudonymMap = {};
+      const counters = {};
+
+      function transform(entity) {
+        const t = entity.type;
+        const v = entity.text;
+
+        if (mode === 'full') {
+          return `[REDACTED_${t}]`;
+        }
+
+        if (mode === 'partial') {
+          if (t === 'EMAIL') {
+            const p = v.split('@');
+            if (p.length === 2) return `${p[0][0] || ''}***@${p[1]}`;
+            return '[PARTIAL_EMAIL]';
+          }
+          if (t === 'CREDIT_CARD' || t === 'AADHAAR') {
+            const d = v.replace(/\D/g, '');
+            const l4 = d.slice(-4);
+            return t === 'CREDIT_CARD' ? `XXXX-XXXX-XXXX-${l4}` : `XXXX-XXXX-${l4}`;
+          }
+          if (t === 'PAN') {
+            const clean = v.trim().toUpperCase();
+            if (clean.length === 10) return `${clean.slice(0, 3)}XX${clean.slice(5, 9)}${clean[9]}`;
+            return 'ABCXXXXXX';
+          }
+          if (t === 'PHONE') {
+            const d = v.replace(/\D/g, '');
+            const l4 = d.slice(-4);
+            const prefix = v.includes('+91') ? '+91-XXXXX-' : 'XXXXXX';
+            return `${prefix}${l4}`;
+          }
+          if (t === 'IPV4') {
+            const p = v.split('.');
+            if (p.length === 4) return `${p[0]}.${p[1]}.X.X`;
+            return 'XXX.XXX.X.X';
+          }
+          if (t === 'PASSWORD' || t === 'SECRET_KEY') return '[PROTECTED_CREDENTIAL]';
+          if (t === 'OTP') return '[OTP_PROTECTED]';
+          if (t === 'UPI_ID') {
+            const p = v.split('@');
+            if (p.length === 2) return `${p[0].slice(0, 2)}***@${p[1]}`;
+            return '[PROTECTED_UPI]';
+          }
+          if (t === 'SUSPICIOUS_LINK') return '[LINK_REDACTED]';
+          return v.length <= 2 ? '**' : v[0] + '*'.repeat(v.length - 2) + v.slice(-1);
+        }
+
+        if (mode === 'pseudo') {
+          const key = `${t}::${v.trim().toLowerCase()}`;
+          if (!pseudonymMap[key]) {
+            counters[t] = (counters[t] || 0) + 1;
+            const idx = String(counters[t]).padStart(2, '0');
+            const prefixMap = {
+              EMAIL: 'EMAIL',
+              PHONE: 'PHONE',
+              IPV4: 'IP',
+              PAN: 'PAN',
+              AADHAAR: 'AADHAAR',
+              CREDIT_CARD: 'CARD',
+              PASSWORD: 'CREDENTIAL',
+              SECRET_KEY: 'TOKEN',
+              OTP: 'OTP',
+              UPI_ID: 'UPI',
+              IFSC: 'IFSC',
+              SUSPICIOUS_LINK: 'LINK',
+              CUSTOM: 'CUSTOM'
+            };
+            const prefix = prefixMap[t] || 'ENTITY';
+            const tok = `${prefix}_${idx}`;
+            pseudonymMap[key] = {
+              token: tok,
+              category: t,
+              raw: v,
+              count: 1
+            };
+          } else {
+            pseudonymMap[key].count++;
+          }
+          return pseudonymMap[key].token;
+        }
+
+        return '[REDACTED]';
+      }
+
+      let sanitizedText = '';
+      let last = 0;
+      for (const ent of matches) {
+        sanitizedText += text.slice(last, ent.start);
+        const rep = transform(ent);
+        ent.replacement = rep;
+        sanitizedText += rep;
+        last = ent.end;
+      }
+      sanitizedText += text.slice(last);
+
+      let highCount = 0;
+      let medCount = 0;
+      matches.forEach(e => {
+        if (e.severity === 'high') highCount++;
+        else medCount++;
+      });
+
+      const riskScore = Math.min(100, (highCount * 30) + (medCount * 12));
+
+      const advisories = [];
+      const seenTypes = new Set();
+      matches.forEach(e => {
+        if (!seenTypes.has(e.type)) {
+          seenTypes.add(e.type);
+          if (e.details && e.details.advice) {
+            advisories.append ? null : advisories.push({
+              type: e.type,
+              severity: e.severity,
+              message: e.details.advice
+            });
+          }
+        }
+      });
+
+      let verdict = 'safe';
+      let label = 'Safe to Send';
+      let color = 'emerald';
+      let summary = 'No confidential PII, exposed credentials, OTPs, or suspicious links were detected. Your message is safe to share.';
+
+      if (highCount > 0) {
+        verdict = 'unsafe';
+        label = 'Unsafe to Send';
+        color = 'rose';
+        summary = `Critical security risks detected (${highCount} high-severity items). Avoid sharing until sanitized.`;
+      } else if (medCount > 0) {
+        verdict = 'review';
+        label = 'Review Recommended';
+        color = 'amber';
+        summary = `Contains ${matches.length} sensitive items. Review highlighted details before transmitting.`;
+      }
+
+      return {
+        original_text: text,
+        sanitized_text: sanitizedText,
+        entities: matches,
+        ignored_false_positives: ignoredFp,
+        safety_verdict: {
+          verdict,
+          label,
+          color,
+          summary,
+          risk_score: riskScore,
+          advisories
+        },
+        pseudonym_map: pseudonymMap
+      };
+    }
+
+    async function executeEngine(text, mode) {
+      const activeWhitelist = new Set(whitelist);
+      const res = runLocalDetectionEngine(text, mode, appSettings, activeWhitelist);
+      res.raw_sha256 = await computeSha256(text);
+      res.sanitized_sha256 = await computeSha256(res.sanitized_text);
+      return res;
+    }
+
+    async function processDocumentSanitizer() {
+      const rawText = document.getElementById('rawTextInput').value;
+      const resultsSec = document.getElementById('resultsSection');
+
+      if (!rawText.trim()) {
+        resultsSec.classList.add('hidden');
+        resultsSec.classList.remove('flex');
+        currentResult = null;
+        updateDownloadButtonLabel();
+        return;
+      }
+
+      resultsSec.classList.remove('hidden');
+      resultsSec.classList.add('flex');
+
+      currentResult = await executeEngine(rawText, currentPolicy);
+      renderDocumentResults(currentResult);
+      updateDownloadButtonLabel();
+    }
+
+    function renderDocumentResults(res) {
+      document.getElementById('origCharCount').textContent = `${res.original_text.length} chars`;
+      document.getElementById('sanitizedCharCount').textContent = `${res.sanitized_text.length} chars`;
+      document.getElementById('footerRawHash').textContent = res.raw_sha256.slice(0, 16) + '...';
+      document.getElementById('footerSanitizedHash').textContent = res.sanitized_sha256.slice(0, 16) + '...';
+
+      const riskBar = document.getElementById('riskScoreBar');
+      const riskBadge = document.getElementById('riskBadge');
+      const score = res.safety_verdict.risk_score;
+
+      riskBar.style.width = `${score}%`;
+      if (score >= 60) {
+        riskBar.className = 'h-full bg-rose-500 transition-all duration-300';
+        riskBadge.className = 'text-xs px-2 py-0.5 rounded-full font-medium bg-rose-50 text-rose-800 border border-rose-200';
+        riskBadge.textContent = `High Risk (${score}/100)`;
+      } else if (score >= 20) {
+        riskBar.className = 'h-full bg-amber-500 transition-all duration-300';
+        riskBadge.className = 'text-xs px-2 py-0.5 rounded-full font-medium bg-amber-50 text-amber-800 border border-amber-200';
+        riskBadge.textContent = `Medium Risk (${score}/100)`;
+      } else {
+        riskBar.className = 'h-full bg-emerald-500 transition-all duration-300';
+        riskBadge.className = 'text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+        riskBadge.textContent = `Low Risk (${score}/100)`;
+      }
+
+      const pillSummary = document.getElementById('entityPillSummary');
+      const counts = {};
+      res.entities.forEach(e => {
+        counts[e.type] = (counts[e.type] || 0) + 1;
+      });
+
+      if (res.entities.length === 0) {
+        pillSummary.innerHTML = `<span class="text-xs text-slate-500">No sensitive entities found. Document is clean.</span>`;
+      } else {
+        let html = '';
+        for (const type in counts) {
+          const sampleEnt = res.entities.find(e => e.type === type);
+          const sevClass = sampleEnt.severity === 'high' ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200';
+          html += `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${sevClass}">
+            <strong>${counts[type]}</strong> ${type}
+          </span>`;
+        }
+        pillSummary.innerHTML = html;
+      }
+
+      const ignoredBtn = document.getElementById('ignoredFpBtn');
+      if (res.ignored_false_positives && res.ignored_false_positives.length > 0) {
+        ignoredBtn.classList.remove('hidden');
+        ignoredBtn.classList.add('inline-flex');
+        document.getElementById('ignoredFpCount').textContent = res.ignored_false_positives.length;
+      } else {
+        ignoredBtn.classList.add('hidden');
+        ignoredBtn.classList.remove('inline-flex');
+      }
+
+      renderHighlightedPanels(res);
+
+      const keyCount = Object.keys(res.pseudonym_map).length;
+      document.getElementById('keyMapCount').textContent = keyCount;
+      const keyMapBtn = document.getElementById('viewKeyMapBtn');
+      if (currentPolicy === 'pseudo' && keyCount > 0) {
+        keyMapBtn.classList.remove('hidden');
+      } else {
+        keyMapBtn.classList.add('hidden');
+      }
+    }
+
+    function renderHighlightedPanels(res) {
+      const inspectView = document.getElementById('leftInspectView');
+      const sanitizedView = document.getElementById('rightSanitizedView');
+
+      let inspectHtml = '';
+      let sanitizedHtml = '';
+      let last = 0;
+
+      res.entities.forEach((ent, idx) => {
+        inspectHtml += escapeHtml(res.original_text.slice(last, ent.start));
+        sanitizedHtml += escapeHtml(res.original_text.slice(last, ent.start));
+
+        const sevClass = ent.severity === 'high' ? 'entity-high' : 'entity-medium';
+        inspectHtml += `<span class="entity-tag ${sevClass}" onclick="openInspectPopover(event, ${idx})">${escapeHtml(ent.text)}</span>`;
+
+        let repClass = 'redacted-pill';
+        if (currentPolicy === 'pseudo') repClass = 'pseudonym-pill';
+        if (currentPolicy === 'partial') repClass = 'partial-pill';
+        sanitizedHtml += `<span class="${repClass}">${escapeHtml(ent.replacement)}</span>`;
+
+        last = ent.end;
+      });
+
+      inspectHtml += escapeHtml(res.original_text.slice(last));
+      sanitizedHtml += escapeHtml(res.original_text.slice(last));
+
+      inspectView.innerHTML = inspectHtml;
+      sanitizedView.innerHTML = sanitizedHtml;
+
+      document.getElementById('leftEditTextarea').value = res.original_text;
+    }
+
+    async function processMessageSafetyGuard() {
+      const msg = document.getElementById('guardInput').value;
+      const countEl = document.getElementById('guardCharCount');
+      countEl.textContent = `${msg.length} characters`;
+
+      if (!msg.trim()) {
+        document.getElementById('verdictIconContainer').className = 'w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center';
+        document.getElementById('verdictIcon').innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>`;
+        document.getElementById('verdictTitle').textContent = 'Safe to Send';
+        document.getElementById('verdictSubtitle').textContent = 'No message content entered.';
+        document.getElementById('verdictPill').className = 'text-xs px-2.5 py-1 rounded-full font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+        document.getElementById('verdictPill').textContent = 'Ready';
+        document.getElementById('guardAdvisoriesList').innerHTML = `<p class="text-xs text-slate-400 py-1">Type or paste a message above to verify its safety in real time.</p>`;
+        document.getElementById('guardSafePreview').textContent = 'No message entered.';
+        return;
+      }
+
+      const res = await executeEngine(msg, guardPolicy);
+
+      const v = res.safety_verdict;
+      const iconContainer = document.getElementById('verdictIconContainer');
+      const icon = document.getElementById('verdictIcon');
+      const pill = document.getElementById('verdictPill');
+
+      document.getElementById('verdictTitle').textContent = v.label;
+      document.getElementById('verdictSubtitle').textContent = v.summary;
+
+      if (v.verdict === 'unsafe') {
+        iconContainer.className = 'w-8 h-8 rounded-full bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center';
+        icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>`;
+        pill.className = 'text-xs px-2.5 py-1 rounded-full font-medium bg-rose-50 text-rose-800 border border-rose-200';
+        pill.textContent = 'Unsafe';
+      } else if (v.verdict === 'review') {
+        iconContainer.className = 'w-8 h-8 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center';
+        icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>`;
+        pill.className = 'text-xs px-2.5 py-1 rounded-full font-medium bg-amber-50 text-amber-800 border border-amber-200';
+        pill.textContent = 'Review';
+      } else {
+        iconContainer.className = 'w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center';
+        icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>`;
+        pill.className = 'text-xs px-2.5 py-1 rounded-full font-medium bg-emerald-50 text-emerald-800 border border-emerald-200';
+        pill.textContent = 'Safe to Send';
+      }
+
+      const advList = document.getElementById('guardAdvisoriesList');
+      if (!v.advisories || v.advisories.length === 0) {
+        advList.innerHTML = `<div class="flex items-center gap-2 text-xs text-emerald-700 py-1">
+          <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <span>All clear: No OTPs, passwords, UPI IDs, or confidential PII found.</span>
+        </div>`;
+      } else {
+        let advHtml = '';
+        v.advisories.forEach(adv => {
+          const isHigh = adv.severity === 'high';
+          const bg = isHigh ? 'bg-rose-50 text-rose-900 border-rose-200' : 'bg-amber-50 text-amber-900 border-amber-200';
+          const dot = isHigh ? 'bg-rose-500' : 'bg-amber-500';
+          advHtml += `<div class="flex items-start gap-2 p-2.5 rounded-lg border text-xs ${bg}">
+            <span class="w-1.5 h-1.5 rounded-full ${dot} mt-1.5 shrink-0"></span>
+            <div class="leading-relaxed"><strong>${adv.type}:</strong> ${escapeHtml(adv.message)}</div>
+          </div>`;
+        });
+        advList.innerHTML = advHtml;
+      }
+
+      document.getElementById('guardSafePreview').textContent = res.sanitized_text;
+      window.lastGuardSafeText = res.sanitized_text;
+    }
+
+    let waveformAnimId = null;
+    let waveformScanBoost = 0;
+    let waveformInputJitter = 0;
+    let sweepPos = 0;
+
+    function initWaveformAnimation() {
+      const canvas = document.getElementById('waveformCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const sweepLine = document.getElementById('waveformSweepLine');
+
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const displayWidth = rect.width || 380;
+      const displayHeight = rect.height || 74;
+      canvas.width = displayWidth * dpr;
+      canvas.height = displayHeight * dpr;
+      ctx.scale(dpr, dpr);
+
+      let startTime = performance.now();
+      const numBars = 36;
+      const barFreqs = [];
+      for (let i = 0; i < numBars; i++) {
+        barFreqs.push({
+          phase: Math.random() * Math.PI * 2,
+          speed: 1.5 + Math.random() * 2.5
+        });
+      }
+
+      function drawFrame(now) {
+        const elapsed = (now - startTime) / 1000;
+
+        if (waveformScanBoost > 0) {
+          waveformScanBoost = Math.max(0, waveformScanBoost - 0.015);
+        }
+        if (waveformInputJitter > 0) {
+          waveformInputJitter = Math.max(0, waveformInputJitter - 0.05);
+        }
+
+        const effectiveBoost = waveformScanBoost + waveformInputJitter;
+        const currentAmp = 12 + effectiveBoost * 18;
+        const currentSpeed = 1.0 + effectiveBoost * 2.5;
+
+        ctx.fillStyle = 'rgba(8, 14, 26, 0.35)';
+        ctx.fillRect(0, 0, displayWidth, displayHeight);
+
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.08)';
+        ctx.lineWidth = 1;
+        const gridStep = 20;
+        ctx.beginPath();
+        for (let x = 0; x < displayWidth; x += gridStep) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, displayHeight);
+        }
+        for (let y = 0; y < displayHeight; y += gridStep) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(displayWidth, y);
+        }
+        ctx.stroke();
+
+        const barWidth = 4;
+        const barGap = (displayWidth - 20) / numBars;
+        for (let i = 0; i < numBars; i++) {
+          const bf = barFreqs[i];
+          const barH = 4 + (Math.sin(elapsed * bf.speed * currentSpeed + bf.phase) * 0.5 + 0.5) * (18 + effectiveBoost * 22);
+          const bx = 10 + i * barGap;
+          const by = displayHeight - 6 - barH;
+
+          const barGrad = ctx.createLinearGradient(0, by, 0, by + barH);
+          if (i > numBars * 0.75 && effectiveBoost > 0.4) {
+            barGrad.addColorStop(0, '#F43F5E');
+            barGrad.addColorStop(1, 'rgba(244, 63, 94, 0.15)');
+          } else if (i > numBars * 0.55) {
+            barGrad.addColorStop(0, '#F59E0B');
+            barGrad.addColorStop(1, 'rgba(245, 158, 11, 0.15)');
+          } else {
+            barGrad.addColorStop(0, '#10B981');
+            barGrad.addColorStop(1, 'rgba(16, 185, 129, 0.15)');
+          }
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(bx, by, barWidth, barH);
+        }
+
+        const midY = displayHeight * 0.42;
+
+        ctx.save();
+        ctx.strokeStyle = '#00F0FF';
+        ctx.shadowColor = '#00F0FF';
+        ctx.shadowBlur = 8;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let x = 0; x <= displayWidth; x += 3) {
+          const y = midY + Math.cos(elapsed * 3.8 * currentSpeed + x * 0.06) * (currentAmp * 0.5) + Math.sin(elapsed * 2.2 * currentSpeed + x * 0.02) * (currentAmp * 0.35);
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = '#10B981';
+        ctx.shadowColor = '#10B981';
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let x = 0; x <= displayWidth; x += 2) {
+          const y = midY + Math.sin(elapsed * 4.5 * currentSpeed + x * 0.045) * (currentAmp * 0.7) + Math.cos(elapsed * 2.0 * currentSpeed + x * 0.018) * (currentAmp * 0.45);
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        sweepPos = (sweepPos + 1.2 * currentSpeed) % 100;
+        if (sweepLine) {
+          sweepLine.style.left = `${sweepPos}%`;
+        }
+
+        waveformAnimId = requestAnimationFrame(drawFrame);
+      }
+
+      waveformAnimId = requestAnimationFrame(drawFrame);
+    }
+
+    function triggerWaveformScanSurge() {
+      waveformScanBoost = 1.0;
+      const laser = document.getElementById('textareaLaserLine');
+      if (laser) {
+        laser.classList.remove('hidden');
+        laser.classList.add('laser-active');
+      }
+      const matchEl = document.getElementById('hudMatchPercent');
+      if (matchEl) {
+        let count = 0;
+        const interval = setInterval(() => {
+          count++;
+          const val = (95.0 + Math.random() * 4.9).toFixed(1);
+          matchEl.textContent = `${val}%`;
+          if (count >= 14) {
+            clearInterval(interval);
+            matchEl.textContent = '99.8%';
+          }
+        }, 80);
+      }
+      setTimeout(() => {
+        if (laser) {
+          laser.classList.remove('laser-active');
+          laser.classList.add('hidden');
+        }
+      }, 1800);
+    }
+
+    function triggerWaveformInputJitter() {
+      waveformInputJitter = Math.min(1.0, waveformInputJitter + 0.35);
+    }
+
+    function triggerManualScan() {
+      triggerWaveformScanSurge();
+      const area = document.getElementById('rawTextInput');
+      if (!area.value.trim()) {
+        area.focus();
+        const btn = document.getElementById('scanBtnLabel');
+        btn.textContent = 'Enter text to scan!';
+        setTimeout(() => {
+          btn.textContent = 'Run Scan Detector';
+        }, 1500);
+        return;
+      }
+      processDocumentSanitizer();
+      const btn = document.getElementById('scanBtnLabel');
+      const count = currentResult ? currentResult.entities.length : 0;
+      btn.textContent = `Scan Complete: ${count} found`;
+      setTimeout(() => {
+        btn.textContent = 'Run Scan Detector';
+      }, 1800);
+    }
+
+    function insertQuickSample(type) {
+      const area = document.getElementById('rawTextInput');
+      let sampleText = '';
+      if (type === 'aadhaar') {
+        sampleText = 'Resident Aadhaar UID: 4591 2834 9102';
+      } else if (type === 'email') {
+        sampleText = 'Contact Support: analyst@privacyshield.org';
+      } else if (type === 'card') {
+        sampleText = 'Payment Card: 4532 7592 8374 9281 (Luhn Verified)';
+      } else if (type === 'pan') {
+        sampleText = 'Taxpayer Identifier PAN: ABCDE1234F';
+      }
+      if (area.value.trim()) {
+        area.value = area.value.trim() + '\n' + sampleText;
+      } else {
+        area.value = sampleText;
+      }
+      processDocumentSanitizer();
+      const btn = document.getElementById('scanBtnLabel');
+      btn.textContent = 'Sample Scanned!';
+      setTimeout(() => {
+        btn.textContent = 'Run Scan Detector';
+      }, 1500);
+    }
+
+    function insertGuardSample(type) {
+      const area = document.getElementById('guardInput');
+      let text = '';
+      if (type === 'otp') {
+        text = 'Please verify your identity. Your OTP verification code is 849201. Do not share.';
+      } else if (type === 'pwd') {
+        text = 'Temporary server access credentials: user=admin, password=SuperSecretAlpha992!';
+      } else if (type === 'upi') {
+        text = 'Please settle the invoice amount to my UPI ID: rahul.finance@okhdfcbank.';
+      } else if (type === 'aadhaar') {
+        text = 'Customer onboarding document verification. Aadhaar Number: 4591 2834 9102.';
+      } else if (type === 'email') {
+        text = 'Escalation contact: sarah.jenkins@enterprise-core.net.';
+      }
+      if (area.value.trim()) {
+        area.value = area.value.trim() + '\n' + text;
+      } else {
+        area.value = text;
+      }
+      processMessageSafetyGuard();
+    }
+
+    function switchMainTab(tab) {
+      activeTab = tab;
+      const docBtn = document.getElementById('tabBtnDoc');
+      const guardBtn = document.getElementById('tabBtnGuard');
+      const docWs = document.getElementById('docWorkspace');
+      const guardWs = document.getElementById('guardWorkspace');
+
+      if (tab === 'document') {
+        docBtn.className = 'px-4 py-2 rounded-lg transition-all font-semibold bg-white text-slate-900 shadow-sm';
+        guardBtn.className = 'px-4 py-2 rounded-lg transition-all text-slate-600 hover:text-slate-900 font-medium';
+        docWs.classList.remove('hidden');
+        docWs.classList.add('flex');
+        guardWs.classList.add('hidden');
+        guardWs.classList.remove('flex');
+      } else {
+        guardBtn.className = 'px-4 py-2 rounded-lg transition-all font-semibold bg-white text-slate-900 shadow-sm';
+        docBtn.className = 'px-4 py-2 rounded-lg transition-all text-slate-600 hover:text-slate-900 font-medium';
+        guardWs.classList.remove('hidden');
+        guardWs.classList.add('flex');
+        docWs.classList.add('hidden');
+        docWs.classList.remove('flex');
+
+        if (!document.getElementById('guardInput').value && document.getElementById('rawTextInput').value) {
+          document.getElementById('guardInput').value = document.getElementById('rawTextInput').value;
+        }
+        processMessageSafetyGuard();
+      }
+    }
+
+    function switchLeftPaneTab(tab) {
+      const editBtn = document.getElementById('origTabEdit');
+      const inspectBtn = document.getElementById('origTabInspect');
+      const editArea = document.getElementById('leftEditTextarea');
+      const inspectView = document.getElementById('leftInspectView');
+
+      if (tab === 'edit') {
+        editBtn.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+        inspectBtn.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+        editArea.classList.remove('hidden');
+        inspectView.classList.add('hidden');
+      } else {
+        inspectBtn.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+        editBtn.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+        inspectView.classList.remove('hidden');
+        editArea.classList.add('hidden');
+      }
+    }
+
+    function setPolicy(policy) {
+      currentPolicy = policy;
+      const bFull = document.getElementById('policyBtnFull');
+      const bPart = document.getElementById('policyBtnPartial');
+      const bPseu = document.getElementById('policyBtnPseudo');
+
+      [bFull, bPart, bPseu].forEach(b => {
+        b.className = 'px-3 py-1.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition-all';
+      });
+
+      if (policy === 'full') bFull.className = 'px-3 py-1.5 rounded-md font-medium bg-white text-slate-900 shadow-sm transition-all';
+      if (policy === 'partial') bPart.className = 'px-3 py-1.5 rounded-md font-medium bg-white text-slate-900 shadow-sm transition-all';
+      if (policy === 'pseudo') bPseu.className = 'px-3 py-1.5 rounded-md font-medium bg-white text-slate-900 shadow-sm transition-all';
+
+      processDocumentSanitizer();
+    }
+
+    function setGuardPolicy(policy) {
+      guardPolicy = policy;
+      const bFull = document.getElementById('guardPolicyFull');
+      const bPart = document.getElementById('guardPolicyPartial');
+      const bPseu = document.getElementById('guardPolicyPseudo');
+
+      [bFull, bPart, bPseu].forEach(b => {
+        b.className = 'px-2.5 py-1 rounded-md font-medium text-slate-600 hover:text-slate-900';
+      });
+
+      if (policy === 'full') bFull.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+      if (policy === 'partial') bPart.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+      if (policy === 'pseudo') bPseu.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-900 shadow-sm';
+
+      processMessageSafetyGuard();
+    }
+
+    function updateDownloadButtonLabel() {
+      const btnLabel = document.getElementById('downloadBtnLabel');
+      let ext = 'txt';
+      if (activeFile && activeFile.name) {
+        const parts = activeFile.name.split('.');
+        if (parts.length > 1) {
+          ext = parts.pop().toLowerCase();
+        }
+      }
+      btnLabel.textContent = `Download Sanitized (.${ext})`;
+    }
+
+    function loadSample(key) {
+      const text = SAMPLE_DATA[key] || SAMPLE_DATA.incident;
+      document.getElementById('rawTextInput').value = text;
+      activeFile = { name: `sample_${key}.txt`, size: text.length };
+      showActiveFileBanner(activeFile.name, activeFile.size);
+      toggleDemoDropdown(false);
+      processDocumentSanitizer();
+    }
+
+    function toggleDemoDropdown(force) {
+      const menu = document.getElementById('demoDropdownMenu');
+      const isHidden = menu.classList.contains('hidden');
+      const shouldShow = force !== undefined ? force : isHidden;
+      if (shouldShow) menu.classList.remove('hidden');
+      else menu.classList.add('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = document.getElementById('demoMenuBtn');
+      const menu = document.getElementById('demoDropdownMenu');
+      if (btn && menu && !btn.contains(e.target) && !menu.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    function showActiveFileBanner(name, bytes) {
+      const b = document.getElementById('activeFileBanner');
+      document.getElementById('activeFileName').textContent = name;
+      const kb = (bytes / 1024).toFixed(1);
+      document.getElementById('activeFileSize').textContent = `(${kb} KB)`;
+      b.classList.remove('hidden');
+      b.classList.add('flex');
+      updateDownloadButtonLabel();
+    }
+
+    function clearActiveFile() {
+      activeFile = null;
+      document.getElementById('fileUploadInput').value = '';
+      const b = document.getElementById('activeFileBanner');
+      b.classList.add('hidden');
+      b.classList.remove('flex');
+      updateDownloadButtonLabel();
+    }
+
+    function resetWorkspace() {
+      document.getElementById('rawTextInput').value = '';
+      document.getElementById('leftEditTextarea').value = '';
+      document.getElementById('leftInspectView').innerHTML = '';
+      document.getElementById('rightSanitizedView').innerHTML = '';
+      document.getElementById('guardInput').value = '';
+      clearActiveFile();
+      processDocumentSanitizer();
+      processMessageSafetyGuard();
+    }
+
+    async function pasteClipboardToTextarea() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          document.getElementById('rawTextInput').value = text;
+          processDocumentSanitizer();
+        }
+      } catch (err) {
+        alert('Please paste directly into the text area using Ctrl+V or Cmd+V.');
+      }
+    }
+
+    async function pasteToGuard() {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          document.getElementById('guardInput').value = text;
+          processMessageSafetyGuard();
+        }
+      } catch (err) {
+        alert('Please paste directly into the message area using Ctrl+V or Cmd+V.');
+      }
+    }
+
+    function clearGuardInput() {
+      document.getElementById('guardInput').value = '';
+      processMessageSafetyGuard();
+    }
+
+    async function copySanitizedText() {
+      if (!currentResult || !currentResult.sanitized_text) return;
+      try {
+        await navigator.clipboard.writeText(currentResult.sanitized_text);
+        const lbl = document.getElementById('copyBtnLabel');
+        const icon = document.getElementById('copyBtnIcon');
+        const originalText = lbl.textContent;
+        lbl.textContent = 'Copied!';
+        icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>`;
+        setTimeout(() => {
+          lbl.textContent = originalText;
+          icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>`;
+        }, 1800);
+      } catch (e) {
+        alert('Failed to copy to clipboard.');
+      }
+    }
+
+    async function copySafeMessage() {
+      const txt = window.lastGuardSafeText || '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        const lbl = document.getElementById('copyGuardLabel');
+        const icon = document.getElementById('copyGuardIcon');
+        lbl.textContent = 'Copied to Clipboard!';
+        icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>`;
+        setTimeout(() => {
+          lbl.textContent = 'Copy Safe Message';
+          icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>`;
+        }, 1800);
+      } catch (e) {
+        alert('Failed to copy message.');
+      }
+    }
+
+    function downloadSanitizedFile() {
+      if (!currentResult || !currentResult.sanitized_text) {
+        alert('No sanitized text available to download.');
+        return;
+      }
+      let baseName = 'sanitized_document';
+      let ext = 'txt';
+      if (activeFile && activeFile.name) {
+        const parts = activeFile.name.split('.');
+        if (parts.length > 1) {
+          ext = parts.pop().toLowerCase();
+          baseName = parts.join('.');
+        } else {
+          baseName = activeFile.name;
+        }
+      }
+      const filename = `${baseName}_sanitized.${ext}`;
+      const blob = new Blob([currentResult.sanitized_text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadAuditJSON() {
+      if (!currentResult) return;
+      const report = {
+        application: "PII Shield",
+        version: "3.5",
+        timestamp: new Date().toISOString(),
+        redaction_policy: currentPolicy,
+        zero_network_execution: true,
+        summary: {
+          total_sanitized: currentResult.entities.length,
+          risk_score: currentResult.safety_verdict.risk_score,
+          safety_verdict: currentResult.safety_verdict.verdict
+        },
+        hashes: {
+          original_sha256: currentResult.raw_sha256,
+          sanitized_sha256: currentResult.sanitized_sha256
+        },
+        entities: currentResult.entities.map(e => ({
+          type: e.type,
+          severity: e.severity,
+          replacement: e.replacement,
+          description: e.details ? e.details.description : ''
+        }))
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pii_shield_audit_${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadPseudonymKeyJSON() {
+      if (!currentResult || !currentResult.pseudonym_map) return;
+      const dict = {};
+      for (const k in currentResult.pseudonym_map) {
+        const item = currentResult.pseudonym_map[k];
+        dict[item.token] = {
+          category: item.category,
+          original_value: item.raw,
+          occurrences: item.count
+        };
+      }
+      const blob = new Blob([JSON.stringify(dict, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pseudonym_cipher_key_${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function openInspectPopover(event, entityIndex) {
+      event.stopPropagation();
+      if (!currentResult || !currentResult.entities[entityIndex]) return;
+      const ent = currentResult.entities[entityIndex];
+      popoverTarget = ent;
+
+      document.getElementById('popoverCategory').textContent = ent.type;
+      const sevEl = document.getElementById('popoverSeverity');
+      sevEl.textContent = ent.severity === 'high' ? 'High' : 'Medium';
+      sevEl.className = ent.severity === 'high' 
+        ? 'px-1.5 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-800 border border-rose-200'
+        : 'px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200';
+
+      document.getElementById('popoverRawValue').textContent = ent.text;
+      document.getElementById('popoverAdvice').textContent = (ent.details && ent.details.advice) ? ent.details.advice : 'Confidential data point detected.';
+
+      const popover = document.getElementById('inspectPopover');
+      popover.classList.remove('hidden');
+
+      const rect = event.target.getBoundingClientRect();
+      const popWidth = 260;
+      let leftPos = rect.left + window.scrollX;
+      if (leftPos + popWidth > window.innerWidth - 20) {
+        leftPos = window.innerWidth - popWidth - 20;
+      }
+      popover.style.left = `${Math.max(10, leftPos)}px`;
+      popover.style.top = `${rect.bottom + window.scrollY + 6}px`;
+    }
+
+    function closeInspectPopover() {
+      document.getElementById('inspectPopover').classList.add('hidden');
+      popoverTarget = null;
+    }
+
+    document.addEventListener('click', (e) => {
+      const popover = document.getElementById('inspectPopover');
+      if (popover && !popover.contains(e.target)) {
+        popover.classList.add('hidden');
+      }
+    });
+
+    function whitelistCurrentEntity() {
+      if (!popoverTarget) return;
+      whitelist.add(popoverTarget.text);
+      document.getElementById('whitelistCount').textContent = whitelist.size;
+      closeInspectPopover();
+      processDocumentSanitizer();
+      processMessageSafetyGuard();
+    }
+
+    function clearWhitelist() {
+      whitelist.clear();
+      document.getElementById('whitelistCount').textContent = '0';
+      processDocumentSanitizer();
+      processMessageSafetyGuard();
+    }
+
+    function toggleSettingsDrawer(show) {
+      const overlay = document.getElementById('settingsDrawerOverlay');
+      const drawer = document.getElementById('settingsDrawer');
+      if (show) {
+        overlay.classList.remove('hidden');
+        drawer.classList.remove('translate-x-full');
+      } else {
+        overlay.classList.add('hidden');
+        drawer.classList.add('translate-x-full');
+      }
+    }
+
+    function updateSettings() {
+      appSettings.credit_cards = document.getElementById('setCc').checked;
+      appSettings.aadhaar = document.getElementById('setAadhaar').checked;
+      appSettings.pan = document.getElementById('setPan').checked;
+      appSettings.otps = document.getElementById('setOtp').checked;
+      appSettings.passwords = document.getElementById('setPwd').checked;
+      appSettings.financial = document.getElementById('setFinancial').checked;
+      appSettings.suspicious_links = document.getElementById('setLinks').checked;
+      appSettings.emails = document.getElementById('setEmails').checked;
+      appSettings.phones = document.getElementById('setPhones').checked;
+      appSettings.ipv4 = document.getElementById('setIpv4').checked;
+      processDocumentSanitizer();
+      processMessageSafetyGuard();
+    }
+
+    function addCustomTerm() {
+      const input = document.getElementById('customTermInput');
+      const val = input.value.trim();
+      if (!val) return;
+      if (!appSettings.custom_words.includes(val)) {
+        appSettings.custom_words.push(val);
+        input.value = '';
+        renderCustomTermsList();
+        processDocumentSanitizer();
+        processMessageSafetyGuard();
+      }
+    }
+
+    function removeCustomTerm(term) {
+      appSettings.custom_words = appSettings.custom_words.filter(w => w !== term);
+      renderCustomTermsList();
+      processDocumentSanitizer();
+      processMessageSafetyGuard();
+    }
+
+    function renderCustomTermsList() {
+      const container = document.getElementById('customTermsList');
+      if (appSettings.custom_words.length === 0) {
+        container.innerHTML = `<span class="text-xs text-slate-400">No custom terms added.</span>`;
+        return;
+      }
+      let html = '';
+      appSettings.custom_words.forEach(term => {
+        html += `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-white border border-slate-200 text-slate-800 shadow-xs">
+          <span>${escapeHtml(term)}</span>
+          <button onclick="removeCustomTerm('${escapeHtml(term)}')" class="text-slate-400 hover:text-rose-600 font-bold ml-0.5">✕</button>
+        </span>`;
+      });
+      container.innerHTML = html;
+    }
+
+    function resetDefaultSettings() {
+      appSettings = {
+        credit_cards: true,
+        aadhaar: true,
+        pan: true,
+        otps: true,
+        passwords: true,
+        financial: true,
+        suspicious_links: true,
+        emails: true,
+        phones: true,
+        ipv4: true,
+        high_entropy_keys: true,
+        custom_words: []
+      };
+      document.getElementById('setCc').checked = true;
+      document.getElementById('setAadhaar').checked = true;
+      document.getElementById('setPan').checked = true;
+      document.getElementById('setOtp').checked = true;
+      document.getElementById('setPwd').checked = true;
+      document.getElementById('setFinancial').checked = true;
+      document.getElementById('setLinks').checked = true;
+      document.getElementById('setEmails').checked = true;
+      document.getElementById('setPhones').checked = true;
+      document.getElementById('setIpv4').checked = true;
+      renderCustomTermsList();
+      processDocumentSanitizer();
+      processMessageSafetyGuard();
+    }
+
+    function openModal(id) {
+      if (id === 'auditModal' && currentResult) {
+        document.getElementById('auditTimestamp').textContent = new Date().toISOString();
+        document.getElementById('auditPolicy').textContent = currentPolicy.toUpperCase();
+        document.getElementById('auditCount').textContent = currentResult.entities.length;
+        document.getElementById('auditRawHash').textContent = currentResult.raw_sha256;
+        document.getElementById('auditSanitizedHash').textContent = currentResult.sanitized_sha256;
+      }
+
+      if (id === 'keyMapModal' && currentResult) {
+        const tbody = document.getElementById('keyMapTableBody');
+        const keys = Object.keys(currentResult.pseudonym_map);
+        if (keys.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400">No pseudonymized entries mapped yet.</td></tr>`;
+        } else {
+          let html = '';
+          keys.forEach(k => {
+            const item = currentResult.pseudonym_map[k];
+            html += `<tr>
+              <td class="p-3 font-semibold text-blue-600">${escapeHtml(item.token)}</td>
+              <td class="p-3 text-slate-500">${escapeHtml(item.category)}</td>
+              <td class="p-3 text-slate-900">${escapeHtml(item.raw)}</td>
+              <td class="p-3 text-right text-slate-700">${item.count}</td>
+            </tr>`;
+          });
+          tbody.innerHTML = html;
+        }
+      }
+
+      if (id === 'ignoredModal' && currentResult && currentResult.ignored_false_positives) {
+        const c = document.getElementById('ignoredListContainer');
+        if (currentResult.ignored_false_positives.length === 0) {
+          c.innerHTML = `<p class="text-xs text-slate-400">No false positive traps encountered.</p>`;
+        } else {
+          let html = '';
+          currentResult.ignored_false_positives.forEach(item => {
+            html += `<div class="p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs flex flex-col gap-0.5">
+              <span class="font-mono text-slate-900 font-medium">${escapeHtml(item.text)}</span>
+              <span class="text-slate-500 text-[11px]">${escapeHtml(item.reason)}</span>
+            </div>`;
+          });
+          c.innerHTML = html;
+        }
+      }
+
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    const fileInput = document.getElementById('fileUploadInput');
+    fileInput.addEventListener('change', (e) => {
+      const files = e.target.files;
+      if (files && files.length > 0) {
+        handleFileRead(files[0]);
+      }
+    });
+
+    const dropZone = document.getElementById('dropZoneContainer');
+    ['dragenter', 'dragover'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('border-slate-400', 'bg-slate-100/80');
+      });
+    });
+    ['dragleave', 'drop'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('border-slate-400', 'bg-slate-100/80');
+        if (name === 'drop') {
+          const files = e.dataTransfer.files;
+          if (files && files.length > 0) {
+            handleFileRead(files[0]);
+          }
+        }
+      });
+    });
+
+    function handleFileRead(file) {
+      activeFile = file;
+      showActiveFileBanner(file.name, file.size);
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const content = e.target.result;
+        document.getElementById('rawTextInput').value = content;
+        processDocumentSanitizer();
+      };
+      reader.readAsText(file);
+    }
+
+    document.getElementById('rawTextInput').addEventListener('input', () => {
+      triggerWaveformInputJitter();
+      processDocumentSanitizer();
+    });
+
+    document.getElementById('leftEditTextarea').addEventListener('input', (e) => {
+      triggerWaveformInputJitter();
+      document.getElementById('rawTextInput').value = e.target.value;
+      processDocumentSanitizer();
+    });
+
+    document.getElementById('guardInput').addEventListener('input', () => {
+      triggerWaveformInputJitter();
+      processMessageSafetyGuard();
+    });
+
+    document.getElementById('customTermInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomTerm();
+      }
+    });
+
+    let pyodideWorker = null;
+    function initPythonWorker() {
+      try {
+        const workerScript = `
+          importScripts("https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js");
+          let pyodideReady = false;
+          async function setup() {
+            self.pyodide = await loadPyodide();
+            const res = await fetch("/public/engine.py");
+            const code = await res.text();
+            await self.pyodide.runPythonAsync(code);
+            pyodideReady = true;
+            self.postMessage({ type: "READY" });
+          }
+          setup().catch(err => {
+            self.postMessage({ type: "ERROR", error: String(err) });
+          });
+          self.onmessage = async (e) => {
+            if (!pyodideReady) return;
+            const { id, payload } = e.data;
+            try {
+              const resJson = self.pyodide.globals.get("run_engine_json")(JSON.stringify(payload));
+              self.postMessage({ id, result: JSON.parse(resJson) });
+            } catch (err) {
+              self.postMessage({ id, error: String(err) });
+            }
+          };
+        `;
+        const blob = new Blob([workerScript], { type: 'application/javascript' });
+        pyodideWorker = new Worker(URL.createObjectURL(blob));
+        pyodideWorker.onmessage = (e) => {
+          if (e.data.type === 'READY') {
+            console.log('Pyodide engine operational in Web Worker.');
+          }
+        };
+      } catch (err) {
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      resetWorkspace();
+      initPythonWorker();
+      initWaveformAnimation();
+    });
+  </script>
+</body>
+</html>

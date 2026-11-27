@@ -1,0 +1,23 @@
+{
+  "name": "pii-shield",
+  "version": "3.5.0",
+  "description": "Enterprise Local PII Data Sanitization & Message Safety Guard",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "echo 'Build complete'"
+  },
+  "keywords": [
+    "pii",
+    "redaction",
+    "cybersecurity",
+    "sanitization",
+    "air-gapped",
+    "luhn-algorithm",
+    "aadhaar",
+    "pan"
+  ],
+  "author": "piyushmatodepatil",
+  "license": "MIT"
+}
