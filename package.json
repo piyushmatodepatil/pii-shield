@@ -2,11 +2,8 @@
   "name": "pii-shield",
   "version": "3.5.0",
   "description": "Enterprise Local PII Data Sanitization & Message Safety Guard",
-  "main": "server.js",
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
-    "build": "echo 'Build complete'"
+    "dev": "node server.js"
   },
   "keywords": [
     "pii",
